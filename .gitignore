@@ -1,0 +1,8 @@
+Binaries/
+Cache/
+Logs/
+obj/
+bin/
+*.csproj
+*.Gen.cs
+.vs/
