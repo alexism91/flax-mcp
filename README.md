@@ -125,3 +125,7 @@ namespace FlaxMcp.Tools
 
 Parameters without a default value are required. Return any JSON-able value, an `McpImage`, or an `McpDeferred`
 (polled each frame until `IsReady()`), and throw `McpException` for user-facing errors.
+
+## License
+
+[MIT](LICENSE)
