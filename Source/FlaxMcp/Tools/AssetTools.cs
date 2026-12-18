@@ -257,17 +257,31 @@ namespace FlaxMcp.Tools
         public static object SettingsSet(string name, [McpParam("Partial JSON object to merge")] JObject values)
         {
             var a = LoadSettings(name);
-            var cur = JToken.Parse(a.Data) as JObject ?? new JObject();
-            var backup = a.Data;
+            var path = a.Path;
+            // Edit the file itself: JsonAsset.Save(string.Empty) serializes the asset's live Instance object, which
+            // silently dropped array members (e.g. the Input mappings) and wrote an empty "Data". The file is the
+            // source of truth, so merge into it and reload the asset from disk.
+            var backup = File.ReadAllText(path);
+            var root = JObject.Parse(backup);
+            var cur = root["Data"] as JObject ?? new JObject();
             // Merge arrays by replacing them: a partial array would be ambiguous
             cur.Merge(values, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace, MergeNullValueHandling = MergeNullValueHandling.Merge });
-            a.Data = cur.ToString(Newtonsoft.Json.Formatting.Indented);
-            if (a.Save(string.Empty))
+            root["Data"] = cur;
+            File.WriteAllText(path, root.ToString(Newtonsoft.Json.Formatting.Indented));
+            a.Reload();
+            a.WaitForLoaded(5000); // Reload is asynchronous
+            // Make sure the reloaded asset really holds the merged values, otherwise restore the previous file
+            JObject loaded = null;
+            try { loaded = JToken.Parse(a.Data) as JObject; } catch { }
+            if (loaded == null || loaded.Count < cur.Count)
             {
-                a.Data = backup;
-                throw new McpException("Saving the settings failed; the previous values were restored in memory.");
+                File.WriteAllText(path, backup);
+                a.Reload();
+                throw new McpException("The settings did not reload correctly; the previous file was restored.");
             }
-            return new JObject { ["saved"] = Conv.RelPath(a.Path), ["note"] = "Some settings (graphics, physics layers) need an editor restart or scripts recompile to take full effect." };
+            if (a.DataTypeName != null && a.DataTypeName.EndsWith("InputSettings", StringComparison.Ordinal))
+                Input.SetInputMappingToDefaultSettings();
+            return new JObject { ["saved"] = Conv.RelPath(path), ["note"] = "Some settings (graphics, physics layers) need an editor restart or scripts recompile to take full effect." };
         }
     }
 }
