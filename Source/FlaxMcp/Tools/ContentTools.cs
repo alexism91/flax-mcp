@@ -271,9 +271,14 @@ namespace FlaxMcp.Tools
         public static object Create(
             [McpParam("Asset type (see description)")] string type,
             [McpParam("Output path, e.g. 'Content/Materials/Red.flax'")] string path,
-            [McpParam("VisualScript: base class name (default 'Script'); JsonAsset: data type name; Prefab: source actor id/name; MaterialInstance: base material path")] string arg = null,
-            [McpParam("JsonAsset: initial data as a JSON object")] JObject data = null)
+            [McpParam("VisualScript: base class name (default 'Script'); JsonAsset: data type name (e.g. PhysicalMaterial); Prefab: source actor id/name; MaterialInstance: base material path")] string arg = null,
+            [McpParam("JsonAsset: initial data as a JSON object, e.g. {\"Friction\":0.5}")] JObject data = null)
         {
+            var t = type.Trim();
+            // JSON assets (physical materials, settings, game data...) are plain-text '.json' files in Flax, not '.flax'
+            // binary packages: a JSON file named '.flax' is rejected by the engine ("Invalid asset magic code").
+            if (t.Equals("JsonAsset", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                path = path.EndsWith(".flax", StringComparison.OrdinalIgnoreCase) ? path.Substring(0, path.Length - 5) + ".json" : path + ".json";
             var full = Util.ProjectPath(path);
             if (Util.IsProtectedPath(full))
                 throw new McpException("Protected folder.");
@@ -281,7 +286,6 @@ namespace FlaxMcp.Tools
                 throw new McpException($"'{path}' already exists.");
             Directory.CreateDirectory(Path.GetDirectoryName(full));
             var ed = Editor.Instance;
-            var t = type.Trim();
 
             if (t.Equals("Prefab", StringComparison.OrdinalIgnoreCase))
             {
@@ -302,7 +306,14 @@ namespace FlaxMcp.Tools
                 if (arg == null)
                     throw new McpException("JsonAsset: pass the data type name in 'arg' (e.g. a class in the project).");
                 var dataType = Reflect.FindType(arg);
-                object instance = data != null ? Conv.FromToken(data, dataType) : Activator.CreateInstance(dataType);
+                // Build a default instance and set the given members one by one: deserializing a whole native-backed
+                // class (PhysicalMaterial...) from JSON throws ArgumentNullException.
+                object instance = Activator.CreateInstance(dataType);
+                if (data != null)
+                {
+                    foreach (var p in data.Properties())
+                        Reflect.SetPath(instance, dataType, p.Name, p.Value);
+                }
                 if (Editor.SaveJsonAsset(full, instance))
                     throw new McpException("Failed to save the json asset.");
             }

@@ -58,7 +58,7 @@ claude mcp add --scope user --transport http flax-mcp http://localhost:9100/mcp
 | Visject graphs | `graph_get`, `graph_node_types`, `graph_edit` — materials, material functions, particle emitters / emitter functions, animation graphs / functions |
 | Particles | `particle_templates` (Smoke, Sparks, Ribbon Spiral, Constant Burst, Periodic Burst), `particle_emitter_create`, `particle_emitter_info`, `particle_system_create`, `particle_system_get`, `particle_system_set` (timeline + emitter tracks), `particle_effect_spawn` |
 | Lighting / environment | `light_create`, `environment_create` (sun + sky + sky light + fog), `postfx_create`, `postfx_set` (bloom, GI, AO, tone mapping…), `lighting_info` |
-| Physics (actors) | `rigidbody_create`, `collider_create`, `physics_actor_info`, `nav_info`, `anim_graph_info` |
+| Physics (actors) | `rigidbody_create`, `collider_create`, `physics_actor_info`, `physics_material_create`, `nav_info`, `anim_graph_info`, `anim_set_parameter` |
 | UI | `ui_canvas_create`, `ui_control_types`, `ui_control_create`, `ui_control_get`, `ui_control_set`, `ui_hierarchy` |
 | Settings | `settings_list`, `settings_get`, `settings_set` |
 | Physics / nav | `physics_raycast`, `physics_linecast`, `physics_overlap`, `physics_get_settings`, `nav_find_path`, `nav_project_point`, `tags_list`, `layers_list` |

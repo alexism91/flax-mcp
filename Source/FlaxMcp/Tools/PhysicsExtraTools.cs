@@ -11,6 +11,20 @@ namespace FlaxMcp.Tools
     /// <summary>Rigid body / collider helpers, physics inspection, navmesh info and animation graph summary.</summary>
     public static class PhysicsExtraTools
     {
+        [McpTool("physics_material_create", "Create a PhysicalMaterial asset (a '.json' JsonAsset) that can be assigned to a collider's Material. Tags are used by gameplay code to identify the surface.")]
+        public static object PhysicalMaterialCreate(
+            [McpParam("Output path, e.g. 'Content/Physics/PM_Wood.json' (a '.flax' extension is replaced by '.json')")] string path,
+            [McpParam("Friction coefficient (default 0.7)")] double friction = 0.7,
+            [McpParam("Restitution / bounciness 0..1 (default 0.3)")] double restitution = 0.3,
+            [McpParam("Density in kg/m3 (default 1000)")] double density = 1000,
+            [McpParam("Tag name (from tags_list) stored in the material, e.g. 'Wood'")] string tag = null)
+        {
+            var data = new JObject { ["Friction"] = friction, ["Restitution"] = restitution, ["Density"] = density };
+            if (!string.IsNullOrEmpty(tag))
+                data["Tag"] = tag;
+            return ContentTools.Create("JsonAsset", path, "PhysicalMaterial", data);
+        }
+
         [McpTool("rigidbody_create", "Create a RigidBody actor and optionally make existing actors its children (so their colliders belong to the body).")]
         public static object RigidBodyCreate(
             [McpParam("Actor name")] string name = "RigidBody",
@@ -165,6 +179,25 @@ namespace FlaxMcp.Tools
                 ["navMeshActors"] = meshes,
                 ["hint"] = volumes.Count == 0 ? "No NavMeshBoundsVolume: create one with actor_create (type NavMeshBoundsVolume) then editor_build_navmesh." : null,
             };
+        }
+
+        [McpTool("anim_set_parameter", "Set an animation graph parameter on an AnimatedModel actor. The value is converted to the parameter's real type (Float3 from [x,y,z], bool, float, Quaternion...), which AnimatedModel.SetParameterValue through object_invoke cannot do (it logs a 'is type Float3 and not type Array' warning).")]
+        public static object AnimSetParameter(
+            [McpParam("AnimatedModel actor id/name/path")] string actor,
+            [McpParam("Parameter name")] string name,
+            [McpParam("New value")] JToken value)
+        {
+            var a = Util.ResolveActor(actor) as AnimatedModel;
+            if (a == null)
+                throw new McpException("Not an AnimatedModel.");
+            var p = a.GetParameter(name);
+            if (p == null)
+                throw new McpException($"No parameter '{name}'. Available: {string.Join(", ", (a.Parameters ?? new AnimGraphParameter[0]).Select(x => x.Name))}");
+            var cur = a.GetParameterValue(name);
+            if (cur == null)
+                throw new McpException($"Parameter '{name}' has no current value to infer its type from; its type could not be determined.");
+            a.SetParameterValue(name, Conv.FromToken(value, cur.GetType()));
+            return new JObject { ["name"] = name, ["value"] = Conv.ToToken(a.GetParameterValue(name)) };
         }
 
         [McpTool("anim_graph_info", "Summarize an AnimationGraph: base skinned model, parameters, node counts per group and the output node connections. Use graph_get / graph_edit to inspect or change the full graph.", ReadOnly = true)]

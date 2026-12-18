@@ -260,6 +260,15 @@ namespace FlaxMcp
                 return ResolveObject(tok, u);
             if (u == typeof(Type))
                 return Reflect.FindType(tok.ToString());
+            // JsonAssetReference<T> (e.g. Collider.Material): accepts the id or path of the json asset
+            if (u.IsGenericType && u.Name.StartsWith("JsonAssetReference", StringComparison.Ordinal))
+            {
+                var resolved = ResolveAsset(tok, typeof(JsonAssetBase));
+                var jsonAsset = resolved as JsonAsset;
+                if (resolved != null && jsonAsset == null)
+                    throw new McpException($"'{tok}' is a {resolved.GetType().Name}, expected a JsonAsset.");
+                return jsonAsset == null ? Activator.CreateInstance(u) : u.GetConstructor(new[] { typeof(JsonAsset) }).Invoke(new object[] { jsonAsset });
+            }
 
             // arrays / lists of convertible items
             if (u.IsArray && tok is JArray ja && NeedsPerItemConversion(u.GetElementType()))
