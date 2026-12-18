@@ -7,7 +7,7 @@ lighting / environment / post-process, physics, navigation, UI, settings, play m
 - Transport: MCP *Streamable HTTP* (stateless, JSON responses), endpoint **`http://localhost:9100/mcp`**
 - Health check: `GET http://localhost:9100/health`
 - Protocol versions: 2025-06-18, 2025-03-26, 2024-11-05 (batches supported)
-- 128 tools, discovered by reflection from `Tools/*.cs` (`[McpTool]` methods; the JSON schemas are generated from the C# signatures)
+- 130 tools, discovered by reflection from `Tools/*.cs` (`[McpTool]` methods; the JSON schemas are generated from the C# signatures)
 
 ## Install in a project
 
@@ -17,7 +17,7 @@ lighting / environment / post-process, physics, navigation, UI, settings, play m
    public override void Init() { base.Init(); Modules.Add("Game"); Modules.Add("FlaxMcp"); }
    ```
 3. Open the project in the editor (it compiles the module). The log shows
-   `[FlaxMcp] MCP server listening on http://localhost:9100/mcp (128 tools)`.
+   `[FlaxMcp] MCP server listening on http://localhost:9100/mcp (130 tools)`.
 
 Client configuration (Claude Code):
 
@@ -31,7 +31,7 @@ claude mcp add --scope user --transport http flax-mcp http://localhost:9100/mcp
 | --- | --- |
 | `FLAX_MCP_PORT` | Port (default `9100`) |
 | `FLAX_MCP_TOKEN` | If set, clients must send `Authorization: Bearer <token>` |
-| `FLAX_MCP_SAFE=1` | Hides the tools marked `Unsafe` (`file_write`, `file_edit`, `script_create`, `object_invoke`, `content_import`, `editor_build_game`) |
+| `FLAX_MCP_SAFE=1` | Hides the tools marked `Unsafe` (`file_write`, `file_edit`, `script_create`, `object_invoke`, `content_import`, `content_import_model`, `content_import_texture`, `editor_build_game`) |
 
 ## Security model
 
@@ -51,7 +51,7 @@ claude mcp add --scope user --transport http flax-mcp http://localhost:9100/mcp
 | Scripts | `script_add`, `script_remove`, `script_list_types`, `script_create` |
 | Selection | `selection_get`, `selection_set` |
 | Reflection (whole engine API) | `object_get`, `object_set`, `object_invoke`, `type_search`, `type_describe` (with XML docs) |
-| Content | `content_list`, `content_search`, `content_types`, `content_info`, `content_create`, `content_create_folder`, `content_move`, `content_copy`, `content_delete`, `content_refresh`, `content_import` |
+| Content | `content_list`, `content_search`, `content_types`, `content_info`, `content_create`, `content_create_folder`, `content_move`, `content_copy`, `content_delete`, `content_refresh`, `content_import`, `content_import_model`, `content_import_texture` |
 | Assets | `asset_inspect`, `content_rename`, `content_find_references`, `content_reimport`, `prefab_create`, `prefab_spawn`, `prefab_apply` |
 | Scripts (C#) | `script_list`, `script_read`, `script_get_properties`, `script_set_properties`, `compile_errors` (+ `script_create`, `script_add`, `file_edit`) |
 | Materials | `material_create` (domain / blend mode / shading model…), `material_get_info`, `material_set_info`, `material_get_parameters`, `material_set_parameter`, `material_set_actor_slot`, `shader_source` |

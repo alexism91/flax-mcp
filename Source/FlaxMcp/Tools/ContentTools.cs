@@ -338,6 +338,131 @@ namespace FlaxMcp.Tools
             };
         }
 
+        [McpTool("content_import_model", "Import a model file (fbx, glb, gltf, obj) with explicit type: Model, SkinnedModel (skeleton + skinning) or Animation (animation clips only). Overwrites an existing asset of the same name.", Unsafe = true)]
+        public static object ImportModel(
+            [McpParam("Absolute path of the source file")] string file,
+            [McpParam("Target project folder, e.g. 'Content/Models'")] string folder = "Content",
+            [McpParam("Model, SkinnedModel or Animation")] string type = "SkinnedModel",
+            [McpParam("Import scale")] float scale = 1.0f,
+            [McpParam("Import materials")] bool importMaterials = true,
+            [McpParam("Import textures embedded/referenced by the file")] bool importTextures = true,
+            [McpParam("Split every object/animation clip into its own asset (needed to import all animation clips)")] bool splitObjects = false,
+            [McpParam("Import materials as instances of nothing / skip materials entirely (creates empty slots)")] bool emptySlotsOnly = false)
+        {
+            if (!File.Exists(file))
+                throw new McpException($"File '{file}' does not exist.");
+            if (!Enum.TryParse<FlaxEngine.Tools.ModelTool.ModelType>(type, true, out var modelType))
+                throw new McpException("type must be Model, SkinnedModel or Animation.");
+            var dir = Util.ProjectPath(folder);
+            Directory.CreateDirectory(dir);
+            var db = Editor.Instance.ContentDatabase;
+            var target = db.Find(dir) as ContentFolder;
+            if (target == null)
+            {
+                RefreshParent(dir);
+                target = db.Find(dir) as ContentFolder;
+            }
+            if (target == null)
+                throw new McpException($"'{folder}' is not a content folder known to the editor.");
+            var options = FlaxEngine.Tools.ModelTool.Options.Default;
+            options.Type = modelType;
+            options.Scale = scale;
+            options.ImportMaterials = importMaterials;
+            options.ImportTextures = importTextures;
+            options.SplitObjects = splitObjects;
+            options.CreateEmptyMaterialSlots = emptySlotsOnly;
+            var importing = Editor.Instance.ContentImporting;
+            importing.Import(file, target, true, options);
+            var expectedName = Path.GetFileNameWithoutExtension(file);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var sawImporting = false;
+            return new McpDeferred
+            {
+                TimeoutSeconds = 180,
+                IsReady = () =>
+                {
+                    if (importing.IsImporting)
+                    {
+                        sawImporting = true;
+                        return false;
+                    }
+                    return sawImporting || clock.Elapsed.TotalSeconds > 10;
+                },
+                GetResult = () =>
+                {
+                    var found = new JArray();
+                    foreach (var f in Directory.EnumerateFiles(dir, expectedName + ".*"))
+                    {
+                        if (FlaxEngine.Content.GetAssetInfo(Util.ToEnginePath(f), out var info))
+                            found.Add(Assets.InfoJson(info));
+                    }
+                    return new JObject { ["imported"] = found, ["note"] = found.Count == 0 ? "Nothing registered; check log_read for importer errors." : null };
+                },
+            };
+        }
+
+        [McpTool("content_import_texture", "Import a texture file with explicit settings. type: ColorRGB, ColorRGBA, NormalMap, GrayScale, HdrRGBA, HdrRGB. Overwrites an existing asset of the same name.", Unsafe = true)]
+        public static object ImportTexture(
+            [McpParam("Absolute path of the source image")] string file,
+            [McpParam("Target project folder, e.g. 'Content/Textures'")] string folder = "Content",
+            [McpParam("Texture format type: ColorRGB, ColorRGBA, NormalMap, GrayScale...")] string type = "ColorRGB",
+            [McpParam("Treat the image as sRGB (color maps) - must be false for normal maps / data textures")] bool srgb = true,
+            [McpParam("Generate mip maps")] bool mipMaps = true,
+            [McpParam("Invert the green channel (OpenGL -> DirectX normal maps)")] bool invertGreen = false,
+            [McpParam("Maximum size (0 = default 8192)")] int maxSize = 0)
+        {
+            if (!File.Exists(file))
+                throw new McpException($"File '{file}' does not exist.");
+            if (!Enum.TryParse<FlaxEngine.TextureFormatType>(type, true, out var texType))
+                throw new McpException("Unknown texture type '" + type + "'.");
+            var dir = Util.ProjectPath(folder);
+            Directory.CreateDirectory(dir);
+            var db = Editor.Instance.ContentDatabase;
+            var target = db.Find(dir) as ContentFolder;
+            if (target == null)
+            {
+                RefreshParent(dir);
+                target = db.Find(dir) as ContentFolder;
+            }
+            if (target == null)
+                throw new McpException($"'{folder}' is not a content folder known to the editor.");
+            var options = FlaxEngine.Tools.TextureTool.Options.Default;
+            options.Type = texType;
+            options.sRGB = srgb;
+            options.GenerateMipMaps = mipMaps;
+            options.InvertGreenChannel = invertGreen;
+            if (maxSize > 0)
+                options.MaxSize = maxSize;
+            var importing = Editor.Instance.ContentImporting;
+            importing.Import(file, target, true, options);
+            var expectedName = Path.GetFileNameWithoutExtension(file);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var sawImporting = false;
+            return new McpDeferred
+            {
+                TimeoutSeconds = 180,
+                IsReady = () =>
+                {
+                    if (importing.IsImporting)
+                    {
+                        sawImporting = true;
+                        return false;
+                    }
+                    return sawImporting || clock.Elapsed.TotalSeconds > 10;
+                },
+                GetResult = () =>
+                {
+                    var found = new JArray();
+                    foreach (var f in Directory.EnumerateFiles(dir, expectedName + ".*"))
+                    {
+                        if (FlaxEngine.Content.GetAssetInfo(Util.ToEnginePath(f), out var info))
+                            found.Add(Assets.InfoJson(info));
+                    }
+                    return new JObject { ["imported"] = found, ["note"] = found.Count == 0 ? "Nothing registered; check log_read for importer errors." : null };
+                },
+            };
+        }
+
         [McpTool("content_import", "Import an external file (fbx, obj, png, wav, ...) into the project using the default import settings.", Unsafe = true)]
         public static object Import(
             [McpParam("Absolute path of the source file")] string file,
