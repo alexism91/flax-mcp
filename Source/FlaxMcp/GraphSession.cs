@@ -191,6 +191,14 @@ namespace FlaxMcp
                 ushort gid = (ushort)(int)groupTok, tid = (ushort)(int)typeTok;
                 foreach (var (g, a) in Archetypes())
                     if (g.GroupID == gid && a.TypeID == tid) { group = g; arch = a; return true; }
+                // internal nodes (state machine entry / any state / outputs) are hidden from the palette: allow them by id
+                foreach (var g in Surface.NodeArchetypes)
+                {
+                    if (g.Archetypes == null || g.GroupID != gid)
+                        continue;
+                    foreach (var a in g.Archetypes)
+                        if (a.TypeID == tid) { group = g; arch = a; return true; }
+                }
                 return false;
             }
 
@@ -212,6 +220,17 @@ namespace FlaxMcp
                 foreach (var (g, a) in Archetypes())
                     if (a.AlternativeTitles != null && a.AlternativeTitles.Any(t => string.Equals(t, title, StringComparison.OrdinalIgnoreCase)))
                     { best = a; bestG = g; break; }
+            }
+            if (best == null)
+            {
+                foreach (var g in Surface.NodeArchetypes)
+                {
+                    if (g.Archetypes == null || (gname != null && !string.Equals(g.Name, gname, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    foreach (var a in g.Archetypes)
+                        if (string.Equals(a.Title, title, StringComparison.OrdinalIgnoreCase)) { best = a; bestG = g; break; }
+                    if (best != null) break;
+                }
             }
             group = bestG;
             arch = best;
@@ -273,6 +292,28 @@ namespace FlaxMcp
                     if (b.Connections.Count > 0)
                         bo["to"] = new JArray(b.Connections.Select(c => $"{c.ParentNode.ID}:{c.ID}"));
                     outs.Add(bo);
+                }
+            }
+            if (AnimStateReflect.IsState(n))
+            {
+                var tl = AnimStateReflect.Transitions(n);
+                if (tl.Count > 0)
+                {
+                    var ts = new JArray();
+                    for (int i = 0; i < tl.Count; i++)
+                    {
+                        var t = tl[i];
+                        ts.Add(new JObject
+                        {
+                            ["index"] = i,
+                            ["to"] = Conv.ToToken(AnimStateReflect.Get(AnimStateReflect.Get(t, "DestinationState") ?? new object(), "ID")),
+                            ["blend"] = Conv.ToToken(AnimStateReflect.Get(t, "BlendDuration")),
+                            ["defaultRule"] = Conv.ToToken(AnimStateReflect.Get(t, "UseDefaultRule")),
+                            ["enabled"] = Conv.ToToken(AnimStateReflect.Get(t, "Enabled")),
+                            ["order"] = Conv.ToToken(AnimStateReflect.Get(t, "Order")),
+                        });
+                    }
+                    o["transitions"] = ts;
                 }
             }
             if (ins.Count > 0) o["inputs"] = ins;

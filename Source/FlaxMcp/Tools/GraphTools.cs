@@ -22,10 +22,16 @@ namespace FlaxMcp.Tools
         [McpTool("graph_get", "Read the Visject graph of an asset: every node (id, group, title, position, values), the box connections, the graph parameters and (materials) the material info. " + GraphDoc, ReadOnly = true)]
         public static object GraphGet(
             [McpParam("Asset path or id")] string asset,
-            [McpParam("Include node values")] bool values = true)
+            [McpParam("Include node values")] bool values = true,
+            [McpParam("Optional path of sub-graph contexts to open first, e.g. [12] (state machine node id), [12, 3] (a state inside it) or [12, \"t:3:0\"] (transition 0 leaving state 3): see graph_edit open_context")] JArray context = null)
         {
             var g = GraphSession.Open(asset);
-            try { return g.Describe(values); }
+            try
+            {
+                if (context != null)
+                    OpenPath(g.Surface, context);
+                return g.Describe(values);
+            }
             finally { g.Dispose(); }
         }
 
@@ -111,6 +117,10 @@ namespace FlaxMcp.Tools
             " remove_param {name}\n" +
             " comment {title, x, y, w?, h?}\n" +
             " clear  - delete every node except the output/root node.\n" +
+            " open_context {path[]}  - make a sub-graph the target of the following ops. Path items: a node id (State Machine node -> its states graph; State node -> its animation graph) or \"t:<stateId>:<index>\" (rule graph of that state's transition). Contexts nest: open_context [smId] then open_context [stateId] opens that state. Ids are relative to the context that is open. Use refs/ids returned by add_node.\n" +
+            " close_context {}  - go back to the parent graph.\n" +
+            " add_transition {from, to, blend?, default_rule?, interruption?[], solo?, enabled?, order?}  - (inside a state machine context) connect two State / Any State nodes; the new transition is state.Transitions[last]; edit its rule graph with open_context [\"t:<from>:<index>\"] then add nodes and connect them to the 'Transition rule output' node.\n" +
+            " Typical state machine: add_node group Animations type 'State Machine' (root graph), open_context [id], add_node 'State' (and Entry/Any State exist already), open_context [stateId] to fill its pose graph, close_context, add_transition.\n" +
             "'node' is a ref or a numeric id.")]
         public static object GraphEdit(
             [McpParam("Asset path or id")] string asset,
@@ -141,7 +151,9 @@ namespace FlaxMcp.Tools
                     }
                     catch (Exception ex)
                     {
-                        throw new McpException($"ops[{idx}] ({name}) failed: {ex.GetType().Name}: {ex.Message}");
+                        var inner = ex is System.Reflection.TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                        var where = (inner.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim();
+                        throw new McpException($"ops[{idx}] ({name}) failed: {inner.GetType().Name}: {inner.Message} @ {where}");
                     }
                     idx++;
                 }
@@ -315,6 +327,52 @@ namespace FlaxMcp.Tools
                 surface.Parameters.Remove(p);
                 return $"removed {pname}";
             }
+            case "open_context":
+            {
+                var path = o["path"] as JArray ?? throw new McpException("'path' (array) required.");
+                OpenPath(surface, path, refs);
+                return new JObject { ["depth"] = surface.ContextStack.Count, ["nodeCount"] = surface.Nodes.Count, ["nodes"] = new JArray(surface.Nodes.Select(n => (JToken)$"{n.ID}:{n.Title}")) };
+            }
+            case "list_archetypes":
+            {
+                // every node archetype of the open graph's surface, including the palette-hidden internal ones (ids usable in add_node)
+                var arr = new JArray();
+                foreach (var grp in surface.NodeArchetypes)
+                {
+                    if (grp.Archetypes == null) continue;
+                    foreach (var a in grp.Archetypes)
+                        arr.Add($"{grp.GroupID}/{a.TypeID} {a.Title} [{a.Flags}]");
+                }
+                return arr;
+            }
+            case "close_context":
+            {
+                if (surface.ContextStack.Count <= 1)
+                    throw new McpException("Already at the root graph.");
+                surface.CloseContext();
+                return new JObject { ["depth"] = surface.ContextStack.Count };
+            }
+            case "add_transition":
+            {
+                var src = ResolveNode(surface, refs, o["from"]);
+                var dst = ResolveNode(surface, refs, o["to"]);
+                if (src.Archetype.TypeID == 19 && AnimStateReflect.IsState(dst))
+                {
+                    // the Entry node stores the first state id in its value
+                    src.Values[0] = dst.ID;
+                    return new JObject { ["entry"] = src.ID, ["to"] = dst.ID };
+                }
+                if (!AnimStateReflect.IsState(src)) throw new McpException("'from' is not a state node.");
+                if (!AnimStateReflect.IsState(dst)) throw new McpException("'to' is not a state node.");
+                var flags = new List<string>();
+                if (o["enabled"] == null || (bool)o["enabled"]) flags.Add("Enabled");
+                if (o["default_rule"] != null && (bool)o["default_rule"]) flags.Add("UseDefaultRule");
+                if (o["solo"] != null && (bool)o["solo"]) flags.Add("Solo");
+                if (o["interruption"] is JArray ia) foreach (var f in ia) flags.Add(f.ToString());
+                int index = AnimStateReflect.AddTransition(src, dst, dst.ID, (float)(o["blend"] ?? 0.1f), (int)(o["order"] ?? AnimStateReflect.Transitions(src).Count), flags.ToArray());
+                AnimStateReflect.Refresh(src);
+                return new JObject { ["from"] = src.ID, ["to"] = dst.ID, ["index"] = index };
+            }
             case "comment":
             {
                 var area = new Rectangle((float)(o["x"] ?? 0), (float)(o["y"] ?? 0), (float)(o["w"] ?? 300), (float)(o["h"] ?? 200));
@@ -338,6 +396,36 @@ namespace FlaxMcp.Tools
                 throw new McpException($"Node {node.ID} expects {node.Values?.Length ?? 0} values, got {values.Length}.");
             for (int i = 0; i < values.Length; i++)
                 node.Values[i] = values[i];
+        }
+
+        /// <summary>Opens nested sub-graph contexts (state machine -> state / transition rule) so following ops edit them.</summary>
+        private static void OpenPath(VisjectSurface surface, JArray path, Dictionary<string, SurfaceNode> refs = null)
+        {
+            foreach (var item in path)
+            {
+                var str = item.ToString();
+                ISurfaceContext target;
+                if (str.StartsWith("t:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = str.Split(':');
+                    if (parts.Length != 3 || !int.TryParse(parts[2], out var ti))
+                        throw new McpException($"Bad transition path '{str}', expected \"t:<stateId or ref>:<index>\".");
+                    var st = ResolveNode(surface, refs ?? new Dictionary<string, SurfaceNode>(), parts[1]);
+                    var sid = st.ID;
+                    if (!AnimStateReflect.IsState(st)) throw new McpException($"Node {sid} is not a state.");
+                    var count = AnimStateReflect.Transitions(st).Count;
+                    if (ti < 0 || ti >= count)
+                        throw new McpException($"State {sid} has {count} transitions.");
+                    target = AnimStateReflect.TransitionContext(st, ti);
+                }
+                else
+                {
+                    var node = ResolveNode(surface, refs ?? new Dictionary<string, SurfaceNode>(), str);
+                    var id = node.ID;
+                    target = node as ISurfaceContext ?? throw new McpException($"Node {id} ('{node.Title}') has no sub-graph.");
+                }
+                surface.OpenContext(target);
+            }
         }
 
         private static bool IsRoot(GraphSession g, SurfaceNode node)

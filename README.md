@@ -77,6 +77,17 @@ exactly those of the visual editor. Typical flow:
    Boxes are addressed as `ref:boxIdOrName` (e.g. `"mul:0"`, `"1:Roughness"`); `ref` names given by `add_node` can be reused
    by later ops. Node `group` / `type` accept names (also alternative titles) or numeric ids.
 
+Animation state machines can be authored too (nested graphs are addressed with a context path):
+
+- `open_context {path}` enters a sub-graph: a State Machine node opens its states graph, a State node opens its pose graph,
+  `"t:<stateIdOrRef>:<index>"` opens a transition's rule graph. Following ops edit that graph; `close_context` goes back up.
+  `graph_get` accepts the same path in its `context` argument.
+- `add_transition {from, to, blend?, default_rule?, interruption?, solo?, enabled?, order?}` links two states (the Entry node
+  and the "Any" node can be the source). Internal nodes hidden from the palette (Any = group 9 / type 34, Entry, Rule Output)
+  are reachable through `add_node` by id; `list_archetypes` lists every archetype of the open graph.
+- The editor sorts transitions by order when the graph is reloaded, so re-read the transition list (`graph_get` with `context`)
+  before addressing `t:<state>:<index>`. Edit each transition's rule graph in its own `graph_edit` call: opening several rule graphs of the same state in one call can resolve to the same graph.
+
 Material pipeline settings (domain, blend mode, shading model, usage flags, cull mode…) are not part of the graph: use
 `material_create` / `material_set_info`.
 
