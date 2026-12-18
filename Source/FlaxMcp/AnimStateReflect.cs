@@ -121,6 +121,38 @@ namespace FlaxMcp
             return list.Count - 1;
         }
 
+        /// <summary>Changes the blend duration of an existing transition (stored in its packed Data struct).</summary>
+        public static void SetTransitionBlend(object state, int index, float blend)
+        {
+            var list = Transitions(state);
+            if (index < 0 || index >= list.Count) throw new McpException($"Transition index {index} out of range (0..{list.Count - 1}).");
+            var t = list[index];
+            var tt = t.GetType();
+            MemberInfo m = null;
+            for (var ty = tt; ty != null && m == null; ty = ty.BaseType)
+            {
+                foreach (var f in ty.GetFields(All | BindingFlags.DeclaredOnly))
+                    if (f.FieldType == TransitionData) { m = f; break; }
+                if (m != null) break;
+                foreach (var p in ty.GetProperties(All | BindingFlags.DeclaredOnly))
+                    if (p.PropertyType == TransitionData && p.CanRead && p.CanWrite) { m = p; break; }
+            }
+            if (m == null)
+            {
+                var names = new System.Collections.Generic.List<string>();
+                for (var ty = tt; ty != null; ty = ty.BaseType)
+                {
+                    foreach (var f in ty.GetFields(All | BindingFlags.DeclaredOnly)) names.Add("F " + f.FieldType.Name + " " + f.Name);
+                    foreach (var p in ty.GetProperties(All | BindingFlags.DeclaredOnly)) names.Add("P " + p.PropertyType.Name + " " + p.Name);
+                }
+                throw new McpException("Transition has no Data member. Members: " + string.Join("; ", names));
+            }
+            object data = m is FieldInfo fi ? fi.GetValue(t) : ((PropertyInfo)m).GetValue(t);
+            var bf = TransitionData.GetField("BlendDuration", All) ?? throw new McpException("Transition data has no BlendDuration.");
+            bf.SetValue(data, blend);
+            if (m is FieldInfo fi2) fi2.SetValue(t, data); else ((PropertyInfo)m).SetValue(t, data);
+        }
+
         public static void Refresh(object state)
         {
             Call(state, "UpdateTransitions");

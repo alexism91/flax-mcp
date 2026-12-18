@@ -373,6 +373,15 @@ namespace FlaxMcp.Tools
                 AnimStateReflect.Refresh(src);
                 return new JObject { ["from"] = src.ID, ["to"] = dst.ID, ["index"] = index };
             }
+            case "set_transition":
+            {
+                var st = ResolveNode(surface, refs, o["state"]);
+                if (!AnimStateReflect.IsState(st)) throw new McpException("'state' is not a state node.");
+                int ti = (int)o["index"];
+                if (o["blend"] != null) AnimStateReflect.SetTransitionBlend(st, ti, (float)o["blend"]);
+                AnimStateReflect.Refresh(st);
+                return new JObject { ["state"] = st.ID, ["index"] = ti };
+            }
             case "comment":
             {
                 var area = new Rectangle((float)(o["x"] ?? 0), (float)(o["y"] ?? 0), (float)(o["w"] ?? 300), (float)(o["h"] ?? 200));

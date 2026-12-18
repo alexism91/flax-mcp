@@ -85,6 +85,8 @@ Animation state machines can be authored too (nested graphs are addressed with a
 - `add_transition {from, to, blend?, default_rule?, interruption?, solo?, enabled?, order?}` links two states (the Entry node
   and the "Any" node can be the source). Internal nodes hidden from the palette (Any = group 9 / type 34, Entry, Rule Output)
   are reachable through `add_node` by id; `list_archetypes` lists every archetype of the open graph.
+- `set_transition {state, index, blend?}` changes the blend duration of an existing transition of `state` (a blend of `0` avoids a
+  visible pop when the source state is a non-looping clip: the blend restarts the outgoing clip from its first frame).
 - The editor sorts transitions by order when the graph is reloaded, so re-read the transition list (`graph_get` with `context`)
   before addressing `t:<state>:<index>`. Edit each transition's rule graph in its own `graph_edit` call: opening several rule graphs of the same state in one call can resolve to the same graph.
 
