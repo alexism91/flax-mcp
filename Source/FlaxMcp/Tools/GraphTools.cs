@@ -397,6 +397,8 @@ namespace FlaxMcp.Tools
         private static void SetNodeValue(SurfaceNode node, int index, object value)
         {
             node.Values[index] = value;
+            // nested contexts (state / transition graphs) are only written back to their parent when flagged as modified
+            node.Context?.MarkAsModified();
         }
 
         private static void SetNodeValues(SurfaceNode node, object[] values)
@@ -405,6 +407,7 @@ namespace FlaxMcp.Tools
                 throw new McpException($"Node {node.ID} expects {node.Values?.Length ?? 0} values, got {values.Length}.");
             for (int i = 0; i < values.Length; i++)
                 node.Values[i] = values[i];
+            node.Context?.MarkAsModified();
         }
 
         /// <summary>Opens nested sub-graph contexts (state machine -> state / transition rule) so following ops edit them.</summary>
